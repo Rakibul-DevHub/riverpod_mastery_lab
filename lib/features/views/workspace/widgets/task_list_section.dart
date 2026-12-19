@@ -1,22 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:riverpod_mastery_lab/core/models/task_item.dart';
-import 'package:riverpod_mastery_lab/core/state/dayflow_controller.dart';
+import 'package:riverpod_mastery_lab/core/providers/task_detail_provider.dart';
+import 'package:riverpod_mastery_lab/core/providers/task_list_providers.dart';
 import 'package:riverpod_mastery_lab/core/theme/dayflow_theme.dart';
 import 'package:riverpod_mastery_lab/features/widgets/dayflow_card.dart';
 
-/// Inline Task List section: Load/Sim Error buttons, inline Quick Add input,
-/// filter chips, loading/error/empty/data states, and slide-up detail sheet.
-class TaskListSection extends StatefulWidget {
-  const TaskListSection({super.key, required this.controller});
-
-  final DayFlowController controller;
+/// Section 4: Filter Chips + Task List (AsyncNotifier + AsyncValue.guard)
+/// and Section 5: Tap a Task -> Detail Bottom Sheet (FutureProvider.family).
+class TaskListSection extends ConsumerStatefulWidget {
+  const TaskListSection({super.key});
 
   @override
-  State<TaskListSection> createState() => _TaskListSectionState();
+  ConsumerState<TaskListSection> createState() => _TaskListSectionState();
 }
 
-class _TaskListSectionState extends State<TaskListSection> {
+class _TaskListSectionState extends ConsumerState<TaskListSection> {
   final TextEditingController _newTaskController = TextEditingController();
 
   @override
@@ -28,15 +28,18 @@ class _TaskListSectionState extends State<TaskListSection> {
   void _handleAddTask() {
     final text = _newTaskController.text.trim();
     if (text.isEmpty) return;
-    widget.controller.addTask(text);
+    ref.read(taskListProvider.notifier).addTask(text);
     _newTaskController.clear();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Task added')));
   }
 
   @override
   Widget build(BuildContext context) {
-    final controller = widget.controller;
     final colors = context.dayFlowColors;
-    final filteredTasks = controller.filteredTasks;
+    final activeFilter = ref.watch(taskFilterProvider);
+    final filteredTasksAsync = ref.watch(filteredTasksProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -58,14 +61,16 @@ class _TaskListSectionState extends State<TaskListSection> {
               children: [
                 _HeaderActionButton(
                   label: 'Load',
-                  onTap: () =>
-                      controller.simulateAsyncReload(shouldError: false),
+                  onTap: () => ref
+                      .read(taskListProvider.notifier)
+                      .simulateAsyncReload(shouldError: false),
                 ),
                 const Gap(6),
                 _HeaderActionButton(
                   label: 'Sim Error',
-                  onTap: () =>
-                      controller.simulateAsyncReload(shouldError: true),
+                  onTap: () => ref
+                      .read(taskListProvider.notifier)
+                      .simulateAsyncReload(shouldError: true),
                 ),
               ],
             ),
@@ -73,7 +78,7 @@ class _TaskListSectionState extends State<TaskListSection> {
         ),
         const Gap(12),
 
-        // Inline Quick Add Task Input + Add Button (no FAB!)
+        // Inline Quick Add Task Input + Add Button (no FAB)
         Row(
           children: [
             Expanded(
@@ -130,11 +135,12 @@ class _TaskListSectionState extends State<TaskListSection> {
         // Filter Chips (All / Active / Done)
         Row(
           children: TaskFilter.values.map((filter) {
-            final isSelected = controller.activeFilter == filter;
+            final isSelected = activeFilter == filter;
             return Padding(
               padding: const EdgeInsets.only(right: 6),
               child: GestureDetector(
-                onTap: () => controller.setFilter(filter),
+                onTap: () =>
+                    ref.read(taskFilterProvider.notifier).setFilter(filter),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 160),
                   padding: const EdgeInsets.symmetric(
@@ -167,21 +173,22 @@ class _TaskListSectionState extends State<TaskListSection> {
         ),
         const Gap(12),
 
-        // Dynamic Task List States
-        if (controller.listStatus == TasksLoadStatus.loading)
-          ...List.generate(
-            3,
-            (_) => Container(
-              height: 56,
-              margin: const EdgeInsets.only(bottom: 8),
-              decoration: BoxDecoration(
-                color: colors.subtleSurface,
-                borderRadius: BorderRadius.circular(16),
+        // AsyncValue Task List (loading / error / empty / data)
+        filteredTasksAsync.when(
+          loading: () => Column(
+            children: List.generate(
+              3,
+              (_) => Container(
+                height: 56,
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  color: colors.subtleSurface,
+                  borderRadius: BorderRadius.circular(16),
+                ),
               ),
             ),
-          )
-        else if (controller.listStatus == TasksLoadStatus.error)
-          Container(
+          ),
+          error: (error, _) => Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               color: colors.roseSoftBackground,
@@ -202,7 +209,9 @@ class _TaskListSectionState extends State<TaskListSection> {
                 ),
                 const Gap(10),
                 ElevatedButton(
-                  onPressed: controller.retryLoadTasks,
+                  onPressed: () => ref
+                      .read(taskListProvider.notifier)
+                      .simulateAsyncReload(shouldError: false),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFFE11D48),
                     foregroundColor: Colors.white,
@@ -222,92 +231,102 @@ class _TaskListSectionState extends State<TaskListSection> {
                 ),
               ],
             ),
-          )
-        else if (filteredTasks.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 28),
-            child: Center(
-              child: Text(
-                'No tasks in this view.',
-                style: TextStyle(fontSize: 12, color: colors.mutedText),
-              ),
-            ),
-          )
-        else
-          ...filteredTasks.map(
-            (task) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: DayFlowCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
+          ),
+          data: (filteredTasks) {
+            if (filteredTasks.isEmpty) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 28),
+                child: Center(
+                  child: Text(
+                    'No tasks in this view.',
+                    style: TextStyle(fontSize: 12, color: colors.mutedText),
+                  ),
                 ),
-                borderRadius: 16,
-                onTap: () => showTaskDetailBottomSheet(context, task),
-                child: Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () => controller.toggleTaskDone(task.id),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 160),
-                        width: 22,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          color: task.isDone
-                              ? colors.emeraldAccent
-                              : Colors.transparent,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: task.isDone
-                                ? colors.emeraldAccent
-                                : colors.mutedText.withValues(alpha: 0.45),
-                            width: 2,
+              );
+            }
+
+            return Column(
+              children: filteredTasks.map((task) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: DayFlowCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    borderRadius: 16,
+                    onTap: () => showTaskDetailBottomSheet(context, task.id),
+                    child: Row(
+                      children: [
+                        GestureDetector(
+                          onTap: () => ref
+                              .read(taskListProvider.notifier)
+                              .toggleTaskDone(task.id),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            width: 22,
+                            height: 22,
+                            decoration: BoxDecoration(
+                              color: task.isDone
+                                  ? colors.emeraldAccent
+                                  : Colors.transparent,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: task.isDone
+                                    ? colors.emeraldAccent
+                                    : colors.mutedText.withValues(alpha: 0.45),
+                                width: 2,
+                              ),
+                            ),
+                            child: task.isDone
+                                ? const Icon(
+                                    Icons.check_rounded,
+                                    size: 13,
+                                    color: Colors.white,
+                                  )
+                                : null,
                           ),
                         ),
-                        child: task.isDone
-                            ? const Icon(
-                                Icons.check_rounded,
-                                size: 13,
-                                color: Colors.white,
-                              )
-                            : null,
-                      ),
-                    ),
-                    const Gap(12),
-                    Expanded(
-                      child: Text(
-                        task.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          decoration: task.isDone
-                              ? TextDecoration.lineThrough
-                              : null,
-                          color: task.isDone
-                              ? colors.mutedText
-                              : colors.primaryText,
+                        const Gap(12),
+                        Expanded(
+                          child: Text(
+                            task.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              decoration: task.isDone
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                              color: task.isDone
+                                  ? colors.mutedText
+                                  : colors.primaryText,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                    const Gap(8),
-                    GestureDetector(
-                      onTap: () => controller.deleteTask(task.id),
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Icon(
-                          Icons.close_rounded,
-                          size: 16,
-                          color: colors.mutedText.withValues(alpha: 0.7),
+                        const Gap(8),
+                        GestureDetector(
+                          onTap: () => ref
+                              .read(taskListProvider.notifier)
+                              .deleteTask(task.id),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 16,
+                              color: colors.mutedText.withValues(alpha: 0.7),
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+                  ),
+                );
+              }).toList(),
+            );
+          },
+        ),
       ],
     );
   }
@@ -344,22 +363,52 @@ class _HeaderActionButton extends StatelessWidget {
   }
 }
 
-/// Slide-up Task Detail Bottom Sheet matching the HTML modal.
-Future<void> showTaskDetailBottomSheet(BuildContext context, TaskItem task) {
+/// Section 5: Slide-up Task Detail Bottom Sheet powered by FutureProvider.family(taskId).
+Future<void> showTaskDetailBottomSheet(BuildContext context, int taskId) {
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
-    builder: (sheetContext) {
-      final colors = sheetContext.dayFlowColors;
-      final isDark = Theme.of(sheetContext).brightness == Brightness.dark;
+    builder: (sheetContext) => _TaskDetailSheet(taskId: taskId),
+  );
+}
 
-      return Container(
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF0F172A) : Colors.white,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+class _TaskDetailSheet extends ConsumerWidget {
+  const _TaskDetailSheet({required this.taskId});
+
+  final int taskId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.dayFlowColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final detailAsync = ref.watch(taskDetailProvider(taskId));
+
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0F172A) : Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+      child: detailAsync.when(
+        loading: () => const SizedBox(
+          height: 140,
+          child: Center(child: CircularProgressIndicator()),
         ),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-        child: Column(
+        error: (error, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Could not load task #$taskId',
+              style: TextStyle(color: colors.roseAccent),
+            ),
+            const Gap(12),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+        data: (task) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -438,7 +487,7 @@ Future<void> showTaskDetailBottomSheet(BuildContext context, TaskItem task) {
             ),
             const Gap(20),
             ElevatedButton(
-              onPressed: () => Navigator.pop(sheetContext),
+              onPressed: () => Navigator.pop(context),
               style: ElevatedButton.styleFrom(
                 backgroundColor: colors.primaryActionBackground,
                 foregroundColor: Colors.white,
@@ -455,7 +504,7 @@ Future<void> showTaskDetailBottomSheet(BuildContext context, TaskItem task) {
             ),
           ],
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
 }

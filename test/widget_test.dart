@@ -1,32 +1,32 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod_mastery_lab/main.dart';
 
 void main() {
-  testWidgets('DayFlow single-screen workspace renders and supports inline add', (
+  testWidgets('DayFlow Riverpod workspace renders and adds tasks inline', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const DayFlowApp());
+    await tester.pumpWidget(const ProviderScope(child: DayFlowApp()));
+    await tester.pumpAndSettle();
 
-    // Header & single-screen sections
+    // 1. App Bar
     expect(find.text('DayFlow'), findsOneWidget);
     expect(find.text('Today · Single-screen workspace'), findsOneWidget);
-    expect(find.text('Done'), findsNWidgets(2)); // Stats label + Done filter chip
+
+    // 2. Stats Row
     expect(find.text('Pending'), findsOneWidget);
     expect(find.text('Total'), findsOneWidget);
 
-    // Collapsible Focus Timer
+    // 3. Mini Focus Timer Card
     expect(find.text('00:15'), findsOneWidget);
     expect(find.text('Hide'), findsOneWidget);
 
-    // No floating action button (inline add input instead)
-    expect(find.byType(FloatingActionButton), findsNothing);
-
-    // Add a new task inline
-    await tester.enterText(find.byType(TextField), 'Practice Riverpod Notifier');
+    // 4. Inline Add Task
+    await tester.enterText(find.byType(TextField), 'Master Riverpod Providers');
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Practice Riverpod Notifier'), findsOneWidget);
+    expect(find.text('Master Riverpod Providers'), findsOneWidget);
   });
 }

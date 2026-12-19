@@ -1,24 +1,32 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
-import 'package:riverpod_mastery_lab/core/state/dayflow_controller.dart';
+import 'package:riverpod_mastery_lab/core/providers/task_stats_provider.dart';
 import 'package:riverpod_mastery_lab/core/theme/dayflow_theme.dart';
 import 'package:riverpod_mastery_lab/features/widgets/dayflow_card.dart';
 
-/// 3-column summary row showing Done, Pending, and Total task counts.
-class StatsSummaryRow extends StatelessWidget {
-  const StatsSummaryRow({super.key, required this.controller});
-
-  final DayFlowController controller;
+/// Section 2: 3-column summary row using Derived Provider + `.select()`.
+class StatsSummaryRow extends ConsumerWidget {
+  const StatsSummaryRow({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.dayFlowColors;
+    final doneCount = ref.watch(
+      taskStatsProvider.select((stats) => stats.doneCount),
+    );
+    final pendingCount = ref.watch(
+      taskStatsProvider.select((stats) => stats.pendingCount),
+    );
+    final totalCount = ref.watch(
+      taskStatsProvider.select((stats) => stats.totalCount),
+    );
 
     return Row(
       children: [
         Expanded(
           child: _StatTile(
-            count: controller.doneTasksCount,
+            count: doneCount,
             label: 'Done',
             countColor: colors.emeraldAccent,
           ),
@@ -26,7 +34,7 @@ class StatsSummaryRow extends StatelessWidget {
         const Gap(10),
         Expanded(
           child: _StatTile(
-            count: controller.pendingTasksCount,
+            count: pendingCount,
             label: 'Pending',
             countColor: colors.indigoAccent,
           ),
@@ -34,7 +42,7 @@ class StatsSummaryRow extends StatelessWidget {
         const Gap(10),
         Expanded(
           child: _StatTile(
-            count: controller.totalTasksCount,
+            count: totalCount,
             label: 'Total',
             countColor: colors.primaryText,
           ),

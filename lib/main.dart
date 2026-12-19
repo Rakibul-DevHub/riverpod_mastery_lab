@@ -1,42 +1,27 @@
 import 'package:flutter/material.dart';
-import 'package:riverpod_mastery_lab/core/state/dayflow_controller.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:riverpod_mastery_lab/core/providers/app_config_and_theme_providers.dart';
 import 'package:riverpod_mastery_lab/core/theme/dayflow_theme.dart';
 import 'package:riverpod_mastery_lab/features/views/workspace/dayflow_workspace_screen.dart';
 
 void main() {
-  runApp(const DayFlowApp());
+  runApp(const ProviderScope(child: DayFlowApp()));
 }
 
-class DayFlowApp extends StatefulWidget {
+class DayFlowApp extends ConsumerWidget {
   const DayFlowApp({super.key});
 
   @override
-  State<DayFlowApp> createState() => _DayFlowAppState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeModeProvider);
 
-class _DayFlowAppState extends State<DayFlowApp> {
-  final DayFlowController _controller = DayFlowController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _controller,
-      builder: (context, _) {
-        return MaterialApp(
-          title: 'DayFlow',
-          debugShowCheckedModeBanner: false,
-          themeMode: _controller.isDarkMode ? ThemeMode.dark : ThemeMode.light,
-          theme: buildDayFlowTheme(Brightness.light),
-          darkTheme: buildDayFlowTheme(Brightness.dark),
-          home: DayFlowWorkspaceScreen(controller: _controller),
-        );
-      },
+    return MaterialApp(
+      title: 'DayFlow',
+      debugShowCheckedModeBanner: false,
+      themeMode: themeMode,
+      theme: buildDayFlowTheme(Brightness.light),
+      darkTheme: buildDayFlowTheme(Brightness.dark),
+      home: const DayFlowWorkspaceScreen(),
     );
   }
 }
