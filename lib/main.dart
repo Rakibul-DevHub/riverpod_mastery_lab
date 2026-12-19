@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:riverpod_mastery_lab/features/views/focus/focus.dart';
+import 'package:riverpod_mastery_lab/features/views/splash/splash.dart';
 
 void main() {
   runApp(const MyApp());
@@ -16,7 +16,7 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: .fromSeed(seedColor: Colors.deepPurple),
       ),
-      home: FocusTask(),
+      home: SplashScreen(),
       debugShowCheckedModeBanner: false,
     );
   }
